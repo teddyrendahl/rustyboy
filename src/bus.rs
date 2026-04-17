@@ -17,17 +17,19 @@ const OAM_START: u16 = 0xFE00;
 const OAM_END: u16 = 0xFE9F;
 const FORBIDDEN_START: u16 = 0xFEA0;
 const FORBIDDEN_END: u16 = 0xFEFF;
-const IO_START: u16 = 0xFF00;
+pub const IO_START: u16 = 0xFF00;
 const IO_END: u16 = 0xFF7F;
 const HRAM_START: u16 = 0xFF80;
 const HRAM_END: u16 = 0xFFFE;
-const IE_ADDR: u16 = 0xFFFF;
+pub const IE_ADDR: u16 = 0xFFFF;
+pub const IF_ADDR: u16 = 0xFF0F;
 
 pub struct Bus {
     wram: [u8; 0x2000],
     hram: [u8; 0x7F],
     oam: [u8; 0xA0],
     ie: u8,
+    if_: u8,
     cart: Cartridge,
 }
 
@@ -42,6 +44,7 @@ impl Bus {
             ECHO_START..=ECHO_END => self.wram[(addr - ECHO_START) as usize],
             OAM_START..=OAM_END => self.oam[(addr - OAM_START) as usize],
             FORBIDDEN_START..=FORBIDDEN_END => 0xFF,
+            IF_ADDR => self.if_,
             IO_START..=IO_END => 0xFF, // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize],
             IE_ADDR => self.ie,
@@ -58,7 +61,8 @@ impl Bus {
             ECHO_START..=ECHO_END => self.wram[(addr - ECHO_START) as usize] = val,
             OAM_START..=OAM_END => self.oam[(addr - OAM_START) as usize] = val,
             FORBIDDEN_START..=FORBIDDEN_END => {} // writes ignored
-            IO_START..=IO_END => {}               // stubbed until peripherals
+            IF_ADDR => self.if_ = val,
+            IO_START..=IO_END => {} // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize] = val,
             IE_ADDR => self.ie = val,
         }
@@ -71,6 +75,7 @@ impl Bus {
             hram: [0u8; 0x7F],
             oam: [0u8; 0xA0],
             ie: 0,
+            if_: 0,
         }
     }
 }

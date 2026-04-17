@@ -1,19 +1,21 @@
-use crate::{cartridge::Cartridge, cpu::Cpu};
+use crate::{bus::Bus, cartridge::Cartridge, cpu::Cpu};
 
 pub struct GameBoy {
     cpu: Cpu,
+    bus: Bus,
 }
 
 impl GameBoy {
     pub fn load(cartridge: Cartridge) -> Self {
         Self {
-            cpu: Cpu::new(cartridge),
+            cpu: Cpu::new(),
+            bus: Bus::new(cartridge),
         }
     }
 
     pub fn run(&mut self) {
         loop {
-            self.cpu.tick();
+            self.cpu.tick(&mut self.bus);
         }
     }
 }
