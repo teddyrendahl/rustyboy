@@ -1,4 +1,4 @@
-use crate::{cartridge::Cartridge, timer::Timer};
+use crate::{cartridge::Cartridge, serial::Serial, timer::Timer};
 
 // Memory map constants
 const ROM_BANK0_START: u16 = 0x0000;
@@ -27,6 +27,8 @@ const DIV_ADDR: u16 = 0xFF04;
 const TIMA_ADDR: u16 = 0xFF05;
 const TMA_ADDR: u16 = 0xFF06;
 const TAC_ADDR: u16 = 0xFF07;
+const SB_ADDR: u16 = 0xFF01;
+const SC_ADDR: u16 = 0xFF02;
 
 pub struct Bus {
     wram: [u8; 0x2000],
@@ -36,6 +38,7 @@ pub struct Bus {
     pub if_: u8,
     cart: Cartridge,
     timer: Timer,
+    pub serial: Serial,
 }
 
 #[allow(dead_code)]
@@ -63,6 +66,8 @@ impl Bus {
             TIMA_ADDR => self.timer.tima,
             TMA_ADDR => self.timer.tma,
             TAC_ADDR => self.timer.tac | 0xF8,
+            SB_ADDR => self.serial.sb,
+            SC_ADDR => self.serial.sc,
             IO_START..=IO_END => 0xFF, // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize],
             IE_ADDR => self.ie,
@@ -84,6 +89,12 @@ impl Bus {
             TMA_ADDR => self.timer.tma = val,
             TAC_ADDR => self.timer.tac = val & 0x07,
             IF_ADDR => self.if_ = val,
+            SB_ADDR => self.serial.sb = val,
+            SC_ADDR => {
+                if self.serial.write_sc(val) {
+                    self.if_ |= 0x08;
+                }
+            }
             IO_START..=IO_END => {} // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize] = val,
             IE_ADDR => self.ie = val,
@@ -109,6 +120,7 @@ impl Bus {
             ie: 0,
             if_: 0,
             timer: Timer::new(),
+            serial: Serial::new(),
         }
     }
 }
