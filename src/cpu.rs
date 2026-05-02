@@ -193,12 +193,18 @@ pub struct Cpu {
     ime: bool,
     ime_pending: bool,
     halted: bool,
+    // HALT bug: when HALT is executed with IME=0 and a pending interrupt, PC fails to increment on the next fetch
+    halt_bug: bool,
 }
 
 impl Cpu {
     fn fetch_byte(&mut self, bus: &Bus) -> u8 {
         let byte = bus.read(self.pc);
-        self.pc += 1;
+        if self.halt_bug {
+            self.halt_bug = false;
+        } else {
+            self.pc += 1;
+        }
         byte
     }
 
@@ -255,6 +261,35 @@ impl Cpu {
             // NOP
             0x00 => 4,
 
+            // RLCA
+            0x07 => {
+                let c = self.regs.a & 0x80 != 0;
+                self.regs.a = (self.regs.a << 1) | c as u8;
+                self.regs.f.set(false, false, false, c);
+                4
+            }
+            // RRCA
+            0x0F => {
+                let c = self.regs.a & 0x01 != 0;
+                self.regs.a = (self.regs.a >> 1) | ((c as u8) << 7);
+                self.regs.f.set(false, false, false, c);
+                4
+            }
+            // RLA
+            0x17 => {
+                let c = self.regs.a & 0x80 != 0;
+                self.regs.a = (self.regs.a << 1) | self.regs.f.c() as u8;
+                self.regs.f.set(false, false, false, c);
+                4
+            }
+            // RRA
+            0x1F => {
+                let c = self.regs.a & 0x01 != 0;
+                self.regs.a = (self.regs.a >> 1) | ((self.regs.f.c() as u8) << 7);
+                self.regs.f.set(false, false, false, c);
+                4
+            }
+
             // LD BC, nn
             0x01 => {
                 self.regs.c = self.fetch_byte(bus);
@@ -296,7 +331,12 @@ impl Cpu {
             0x40..=0x7F => {
                 // HALT
                 if opcode == 0x76 {
-                    self.halted = true;
+                    let pending = bus.read(IE_ADDR) & bus.read(IF_ADDR);
+                    if !self.ime && pending != 0 {
+                        self.halt_bug = true;
+                    } else {
+                        self.halted = true;
+                    }
                     return 4;
                 }
                 let dst = (opcode >> 3) & 0x07;
@@ -772,6 +812,7 @@ impl Cpu {
             pc: 0x0100,
             ime: false,
             halted: false,
+            halt_bug: false,
         }
     }
 }
