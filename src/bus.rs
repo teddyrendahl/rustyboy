@@ -1,4 +1,4 @@
-use crate::cartridge::Cartridge;
+use crate::{cartridge::Cartridge, timer::Timer};
 
 // Memory map constants
 const ROM_BANK0_START: u16 = 0x0000;
@@ -23,14 +23,28 @@ const HRAM_START: u16 = 0xFF80;
 const HRAM_END: u16 = 0xFFFE;
 pub const IE_ADDR: u16 = 0xFFFF;
 pub const IF_ADDR: u16 = 0xFF0F;
+const DIV_ADDR: u16 = 0xFF04;
+const TIMA_ADDR: u16 = 0xFF05;
+const TMA_ADDR: u16 = 0xFF06;
+const TAC_ADDR: u16 = 0xFF07;
 
 pub struct Bus {
     wram: [u8; 0x2000],
     hram: [u8; 0x7F],
     oam: [u8; 0xA0],
     ie: u8,
-    if_: u8,
+    pub if_: u8,
     cart: Cartridge,
+    timer: Timer,
+}
+
+#[allow(dead_code)]
+pub enum Interrupt {
+    VBlank = 0,
+    LcdStat = 1,
+    Timer = 2,
+    Serial = 3,
+    Joypad = 4,
 }
 
 impl Bus {
@@ -45,6 +59,10 @@ impl Bus {
             OAM_START..=OAM_END => self.oam[(addr - OAM_START) as usize],
             FORBIDDEN_START..=FORBIDDEN_END => 0xFF,
             IF_ADDR => self.if_,
+            DIV_ADDR => (self.timer.internal_counter >> 8) as u8,
+            TIMA_ADDR => self.timer.tima,
+            TMA_ADDR => self.timer.tma,
+            TAC_ADDR => self.timer.tac | 0xF8,
             IO_START..=IO_END => 0xFF, // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize],
             IE_ADDR => self.ie,
@@ -61,11 +79,25 @@ impl Bus {
             ECHO_START..=ECHO_END => self.wram[(addr - ECHO_START) as usize] = val,
             OAM_START..=OAM_END => self.oam[(addr - OAM_START) as usize] = val,
             FORBIDDEN_START..=FORBIDDEN_END => {} // writes ignored
+            DIV_ADDR => self.timer.write_div(),
+            TIMA_ADDR => self.timer.write_tima(val),
+            TMA_ADDR => self.timer.tma = val,
+            TAC_ADDR => self.timer.tac = val & 0x07,
             IF_ADDR => self.if_ = val,
             IO_START..=IO_END => {} // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize] = val,
             IE_ADDR => self.ie = val,
         }
+    }
+
+    pub fn step_timer(&mut self, cycles: u8) {
+        if self.timer.step(cycles) {
+            self.request_interrupt(Interrupt::Timer);
+        }
+    }
+
+    pub fn request_interrupt(&mut self, interrupt: Interrupt) {
+        self.if_ |= 1 << interrupt as u8;
     }
 
     pub fn new(cart: Cartridge) -> Self {
@@ -76,6 +108,7 @@ impl Bus {
             oam: [0u8; 0xA0],
             ie: 0,
             if_: 0,
+            timer: Timer::new(),
         }
     }
 }

@@ -2,6 +2,7 @@ mod bus;
 mod cartridge;
 mod cpu;
 mod gameboy;
+mod timer;
 
 use crate::{cartridge::Cartridge, gameboy::GameBoy};
 
