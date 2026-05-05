@@ -2,6 +2,7 @@ mod bus;
 mod cartridge;
 mod cpu;
 mod gameboy;
+mod ppu;
 mod serial;
 mod timer;
 

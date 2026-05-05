@@ -189,10 +189,10 @@ impl Registers {
 pub struct Cpu {
     regs: Registers,
     sp: u16,
-    pc: u16,
-    ime: bool,
+    pub pc: u16,
+    pub ime: bool,
     ime_pending: bool,
-    halted: bool,
+    pub halted: bool,
     // HALT bug: when HALT is executed with IME=0 and a pending interrupt, PC fails to increment on the next fetch
     halt_bug: bool,
 }
@@ -235,11 +235,14 @@ impl Cpu {
     }
 
     pub fn tick(&mut self, bus: &mut Bus) -> u8 {
-        // Determine interrupts
+        // Determine interrupts. IF bits 5-7 always read as 1 (handled in bus),
+        // but only bits 0-4 have valid vectors; mask to 0x1F for dispatch.
         let pending = bus.read(IE_ADDR) & bus.read(IF_ADDR);
-        if pending != 0 && self.ime {
+        let dispatchable = pending & 0x1F;
+        if dispatchable != 0 && self.ime {
+            self.halted = false;
             self.ime = false;
-            let bit = pending.trailing_zeros() as u8; // lowest set bit = highest priority
+            let bit = dispatchable.trailing_zeros() as u8;
             bus.write(IF_ADDR, bus.read(IF_ADDR) & !(1 << bit)); // acknowledge
             self.push(self.pc, bus);
             self.pc = 0x40 + (bit as u16 * 8); // jump to vector

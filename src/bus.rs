@@ -1,4 +1,4 @@
-use crate::{cartridge::Cartridge, serial::Serial, timer::Timer};
+use crate::{cartridge::Cartridge, ppu::Ppu, serial::Serial, timer::Timer};
 
 // Memory map constants
 const ROM_BANK0_START: u16 = 0x0000;
@@ -29,16 +29,22 @@ const TMA_ADDR: u16 = 0xFF06;
 const TAC_ADDR: u16 = 0xFF07;
 const SB_ADDR: u16 = 0xFF01;
 const SC_ADDR: u16 = 0xFF02;
+const LCDC_ADDR: u16 = 0xFF40;
+const STAT_ADDR: u16 = 0xFF41;
+const SCY_ADDR: u16 = 0xFF42;
+const SCX_ADDR: u16 = 0xFF43;
+const LY_ADDR: u16 = 0xFF44;
+const LYC_ADDR: u16 = 0xFF45;
 
 pub struct Bus {
     wram: [u8; 0x2000],
     hram: [u8; 0x7F],
-    oam: [u8; 0xA0],
     ie: u8,
     pub if_: u8,
     cart: Cartridge,
     timer: Timer,
     pub serial: Serial,
+    pub ppu: Ppu,
 }
 
 #[allow(dead_code)]
@@ -55,19 +61,25 @@ impl Bus {
         match addr {
             ROM_BANK0_START..=ROM_BANK0_END => self.cart.data[addr as usize],
             ROM_BANKN_START..=ROM_BANKN_END => self.cart.data[addr as usize],
-            VRAM_START..=VRAM_END => 0xFF,     // stubbed until PPU
+            VRAM_START..=VRAM_END => self.ppu.vram[(addr - VRAM_START) as usize],
             EXTRAM_START..=EXTRAM_END => 0xFF, // stubbed until MBC
             WRAM_START..=WRAM_END => self.wram[(addr - WRAM_START) as usize],
             ECHO_START..=ECHO_END => self.wram[(addr - ECHO_START) as usize],
-            OAM_START..=OAM_END => self.oam[(addr - OAM_START) as usize],
+            OAM_START..=OAM_END => self.ppu.oam[(addr - OAM_START) as usize],
             FORBIDDEN_START..=FORBIDDEN_END => 0xFF,
-            IF_ADDR => self.if_,
+            IF_ADDR => self.if_ | 0xE0, // bits 5-7 always read as 1 on DMG
             DIV_ADDR => (self.timer.internal_counter >> 8) as u8,
             TIMA_ADDR => self.timer.tima,
             TMA_ADDR => self.timer.tma,
             TAC_ADDR => self.timer.tac | 0xF8,
             SB_ADDR => self.serial.sb,
             SC_ADDR => self.serial.sc,
+            LCDC_ADDR => self.ppu.lcdc,
+            SCY_ADDR => self.ppu.scy,
+            SCX_ADDR => self.ppu.scx,
+            LY_ADDR => self.ppu.ly,
+            LYC_ADDR => self.ppu.lyc,
+            STAT_ADDR => self.ppu.read_stat(),
             IO_START..=IO_END => 0xFF, // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize],
             IE_ADDR => self.ie,
@@ -78,11 +90,11 @@ impl Bus {
         match addr {
             ROM_BANK0_START..=ROM_BANK0_END => {} // ROM is read-only
             ROM_BANKN_START..=ROM_BANKN_END => {} // MBC banking goes here later
-            VRAM_START..=VRAM_END => {}           // stubbed until PPU
-            EXTRAM_START..=EXTRAM_END => {}       // stubbed until MBC
+            VRAM_START..=VRAM_END => self.ppu.vram[(addr - VRAM_START) as usize] = val,
+            EXTRAM_START..=EXTRAM_END => {} // stubbed until MBC
             WRAM_START..=WRAM_END => self.wram[(addr - WRAM_START) as usize] = val,
             ECHO_START..=ECHO_END => self.wram[(addr - ECHO_START) as usize] = val,
-            OAM_START..=OAM_END => self.oam[(addr - OAM_START) as usize] = val,
+            OAM_START..=OAM_END => self.ppu.oam[(addr - OAM_START) as usize] = val,
             FORBIDDEN_START..=FORBIDDEN_END => {} // writes ignored
             DIV_ADDR => self.timer.write_div(),
             TIMA_ADDR => self.timer.write_tima(val),
@@ -95,6 +107,12 @@ impl Bus {
                     self.if_ |= 0x08;
                 }
             }
+            LCDC_ADDR => self.ppu.lcdc = val,
+            STAT_ADDR => self.ppu.write_stat(val),
+            SCY_ADDR => self.ppu.scy = val,
+            SCX_ADDR => self.ppu.scx = val,
+            LY_ADDR => {}
+            LYC_ADDR => self.ppu.lyc = val,
             IO_START..=IO_END => {} // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize] = val,
             IE_ADDR => self.ie = val,
@@ -116,11 +134,11 @@ impl Bus {
             cart,
             wram: [0u8; 0x2000],
             hram: [0u8; 0x7F],
-            oam: [0u8; 0xA0],
             ie: 0,
             if_: 0,
             timer: Timer::new(),
             serial: Serial::new(),
+            ppu: Ppu::new(),
         }
     }
 }
