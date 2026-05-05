@@ -20,8 +20,12 @@ impl GameBoy {
     pub fn run(&mut self) {
         loop {
             let cycles = self.cpu.tick(&mut self.bus);
-            if self.bus.ppu.tick(4 * (cycles as u32)) {
+            let (vblank, lcd) = self.bus.ppu.tick(4 * (cycles as u32));
+            if vblank {
                 self.bus.request_interrupt(Interrupt::VBlank);
+            }
+            if lcd {
+                self.bus.request_interrupt(Interrupt::LcdStat);
             }
             self.bus.step_timer(cycles);
             for byte in self.bus.serial.drain() {

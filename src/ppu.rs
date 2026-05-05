@@ -19,6 +19,7 @@ pub struct Ppu {
     pub oam: [u8; 0xA0],    // 0xFE00–0xFE9F
     pub scy: u8,
     pub scx: u8,
+    pub stat_line: bool,
 }
 
 impl Ppu {
@@ -30,35 +31,48 @@ impl Ppu {
         self.stat | 0x80 // but 7 alwasy set
     }
 
-    pub fn write_stat(&mut self, value: u8) {
+    pub fn write_stat(&mut self, value: u8) -> bool {
         self.stat = (self.stat & 0x07) | (value & 0x78);
+        self.maybe_interrupt()
     }
     fn set_mode(&mut self, mode: Mode) {
         self.stat = (self.stat & 0xFC) | ((mode as u8) & 0x03);
     }
-    pub fn tick(&mut self, dots: u32) -> bool {
+
+    pub fn maybe_interrupt(&mut self) -> bool {
+        let mode = self.stat & 0x03;
+        let lyc_match = self.stat & 0x04 != 0;
+        let new_line = (self.stat & 0x40 != 0 && lyc_match)
+            || (self.stat & 0x20 != 0 && mode == Mode::Oam as u8)
+            || (self.stat & 0x10 != 0 && mode == Mode::VBlank as u8)
+            || (self.stat & 0x08 != 0 && mode == Mode::Hblank as u8);
+        let irq = new_line && !self.stat_line;
+        self.stat_line = new_line;
+        irq
+    }
+    pub fn tick(&mut self, dots: u32) -> (bool, bool) {
         if !self.enabled() {
-            return false; // LCD off
+            return (false, false); // LCD off
         }
         self.dots += dots;
-
+        let mut vlblank_interrupt = false;
         // process if we are on a new line
         if self.dots >= LINE_LENGTH {
             self.dots -= LINE_LENGTH;
-            self.ly += 1;
+            self.set_ly(self.ly + 1);
 
             match self.ly {
                 // Set interrupt for VBlank
                 VISIBLE_LINES => {
                     self.set_mode(Mode::VBlank);
-                    return true;
+                    vlblank_interrupt = true;
                 }
                 // fresh frame
                 TOTAL_LINES => {
-                    self.ly = 0;
+                    self.set_ly(0);
                 }
                 _ => {}
-            }
+            };
         }
         // Set mode based on dots
         if self.ly < VISIBLE_LINES {
@@ -69,7 +83,24 @@ impl Ppu {
             };
             self.set_mode(mode);
         }
-        false
+        (vlblank_interrupt, self.maybe_interrupt())
+    }
+    pub fn set_lyc(&mut self, value: u8) -> bool {
+        self.lyc = value;
+        self.update_lyc_flag();
+        self.maybe_interrupt()
+    }
+
+    fn set_ly(&mut self, value: u8) {
+        self.ly = value;
+        self.update_lyc_flag();
+    }
+    fn update_lyc_flag(&mut self) {
+        if self.ly == self.lyc {
+            self.stat |= 0x04
+        } else {
+            self.stat &= !0x04
+        };
     }
 
     pub fn new() -> Self {
@@ -83,6 +114,7 @@ impl Ppu {
             oam: [0; 160],
             scy: 0,
             scx: 0,
+            stat_line: false,
         };
         ppu.set_mode(Mode::Oam);
         ppu

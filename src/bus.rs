@@ -104,15 +104,23 @@ impl Bus {
             SB_ADDR => self.serial.sb = val,
             SC_ADDR => {
                 if self.serial.write_sc(val) {
-                    self.if_ |= 0x08;
+                    self.request_interrupt(Interrupt::Serial);
                 }
             }
             LCDC_ADDR => self.ppu.lcdc = val,
-            STAT_ADDR => self.ppu.write_stat(val),
+            STAT_ADDR => {
+                if self.ppu.write_stat(val) {
+                    self.request_interrupt(Interrupt::LcdStat)
+                }
+            }
             SCY_ADDR => self.ppu.scy = val,
             SCX_ADDR => self.ppu.scx = val,
             LY_ADDR => {}
-            LYC_ADDR => self.ppu.lyc = val,
+            LYC_ADDR => {
+                if self.ppu.set_lyc(val) {
+                    self.request_interrupt(Interrupt::LcdStat);
+                }
+            }
             IO_START..=IO_END => {} // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize] = val,
             IE_ADDR => self.ie = val,
