@@ -24,11 +24,20 @@ pub struct Ppu {
     pub wy: u8,
     pub stat_line: bool,
     pub framebuffer: [u8; 160 * 144],
+    pub win_line: u8,
 }
 
 impl Ppu {
     fn enabled(&self) -> bool {
         self.lcdc >> 7 & 1 != 0
+    }
+
+    fn bg_win_enabled(&self) -> bool {
+        self.lcdc & 0x01 != 0
+    }
+
+    fn window_enabled(&self) -> bool {
+        self.lcdc >> 5 & 1 != 0
     }
 
     pub fn read_stat(&self) -> u8 {
@@ -73,6 +82,7 @@ impl Ppu {
                 }
                 // fresh frame
                 TOTAL_LINES => {
+                    self.win_line = 0;
                     self.set_ly(0);
                 }
                 _ => {}
@@ -109,38 +119,80 @@ impl Ppu {
         };
     }
 
-    fn render_scanline(&mut self) -> [u8; 160] {
-        // If display is disabled
-        if self.lcdc & 1 == 0 {
+    fn tile_pixel(
+        &self,
+        tilemap_base: usize,
+        tile_row: u8,
+        tile_col: u8,
+        tile_y: usize,
+        bit: u8,
+    ) -> u8 {
+        let tile_idx = self.vram[tilemap_base + tile_row as usize * 32 + tile_col as usize];
+        let tile_addr = if self.lcdc & 0x10 != 0 {
+            tile_idx as usize * 16
+        } else {
+            (0x1000_i32 + tile_idx as i8 as i32 * 16) as usize
+        };
+        let byte0 = self.vram[tile_addr + tile_y * 2];
+        let byte1 = self.vram[tile_addr + tile_y * 2 + 1];
+        ((byte1 >> bit) & 1) << 1 | ((byte0 >> bit) & 1)
+    }
+
+    fn render_bg(&self) -> [u8; 160] {
+        if !self.bg_win_enabled() {
             return [0; _];
         }
-        let tile_base = if self.lcdc & 0x08 != 0 {
-            0x9C00
+        let tilemap_base = if self.lcdc & 0x08 != 0 {
+            0x1C00
         } else {
-            0x9800
-        } - 0x8000;
-        // compute tilemap row
+            0x1800
+        };
         let tile_row = self.ly.wrapping_add(self.scy) / 8;
         let tile_y = (self.ly.wrapping_add(self.scy) & 7) as usize;
-        // compute tilemap column
         (0_u8..160)
             .map(|x| {
-                let tile_col = x.wrapping_add(self.scx) / 8;
-                let tile_idx = self.vram[tile_base + tile_row as usize * 32 + tile_col as usize];
-                let tile_addr = if self.lcdc & 0x10 != 0 {
-                    tile_idx as usize * 16
-                } else {
-                    (0x1000_i32 + tile_idx as i8 as i32 * 16) as usize
-                };
-                let byte0 = self.vram[tile_addr + tile_y * 2];
-                let byte1 = self.vram[tile_addr + tile_y * 2 + 1];
-                let bit = 7 - (x.wrapping_add(self.scx) & 7);
-                let color_id = ((byte1 >> bit) & 1) << 1 | ((byte0 >> bit) & 1);
+                let bx = x.wrapping_add(self.scx);
+                let color_id =
+                    self.tile_pixel(tilemap_base, tile_row, bx / 8, tile_y, 7 - (bx & 7));
                 (self.bgp >> (color_id * 2)) & 0x03
             })
             .collect::<Vec<_>>()
             .try_into()
             .unwrap()
+    }
+
+    fn render_window(&self) -> Option<[u8; 160]> {
+        if !self.bg_win_enabled() || !self.window_enabled() || self.ly < self.wy {
+            return None;
+        }
+        let win_x_start = self.wx.wrapping_sub(7);
+        if win_x_start >= 160 {
+            return None;
+        }
+        let tilemap_base = if self.lcdc & 0x40 != 0 {
+            0x1C00
+        } else {
+            0x1800
+        };
+        let tile_row = self.win_line / 8;
+        let tile_y = (self.win_line & 7) as usize;
+        let mut row = [0u8; 160];
+        for x in win_x_start..160 {
+            let wx = x - win_x_start;
+            let color_id = self.tile_pixel(tilemap_base, tile_row, wx / 8, tile_y, 7 - (wx & 7));
+            row[x as usize] = (self.bgp >> (color_id * 2)) & 0x03;
+        }
+        Some(row)
+    }
+
+    fn render_scanline(&mut self) -> [u8; 160] {
+        let mut row = self.render_bg();
+        if let Some(win_row) = self.render_window() {
+            let win_x_start = self.wx.wrapping_sub(7) as usize;
+            row[win_x_start..].copy_from_slice(&win_row[win_x_start..]);
+            self.win_line += 1;
+        }
+        row
     }
 
     pub fn new() -> Self {
@@ -159,6 +211,7 @@ impl Ppu {
             wx: 0,
             bgp: 0,
             framebuffer: [0; _],
+            win_line: 0,
         };
         ppu.set_mode(Mode::Oam);
         ppu

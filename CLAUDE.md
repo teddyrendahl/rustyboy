@@ -71,7 +71,7 @@ After both fixes all 9 DE register probe values are correct. The remaining failu
 - [x] **Milestone 2 — STAT register + LYC interrupt** — mode bits, LY=LYC flag, STAT interrupt conditions; needed for `mem_timing`
 - [x] **Milestone 3 — Background rendering** — VRAM tile data/tilemaps, SCX/SCY scroll, BGP palette, 160×144 framebuffer
 - [x] **Milestone 4 — Display layer** — minifb window, shade-to-RGB conversion, framebuffer blit on VBlank; first visible output
-- [ ] **Milestone 5 — Window layer** — WX/WY position, window line counter, window tilemap select
+- [x] **Milestone 5 — Window layer** — WX/WY position, window line counter, window tilemap select
 - [ ] **Milestone 6 — Sprites (OBJ)** — OAM scan, 10-per-scanline limit, OBP0/OBP1 palettes, priority rules, 8×16 mode
 - [ ] **Milestone 7 — OAM DMA** — 0xFF46 write triggers 160-cycle copy into OAM; CPU restricted to HRAM during transfer
 - [ ] **Milestone 8 — Accuracy pass (pixel FIFO)** — variable Mode 3 length, fine scroll penalty, sprite fetch stalls; needed to pass `mem_timing`
