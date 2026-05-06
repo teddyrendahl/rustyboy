@@ -19,7 +19,11 @@ pub struct Ppu {
     pub oam: [u8; 0xA0],    // 0xFE00–0xFE9F
     pub scy: u8,
     pub scx: u8,
+    pub bgp: u8,
+    pub wx: u8,
+    pub wy: u8,
     pub stat_line: bool,
+    pub framebuffer: [u8; 160 * 144],
 }
 
 impl Ppu {
@@ -76,6 +80,8 @@ impl Ppu {
         }
         // Set mode based on dots
         if self.ly < VISIBLE_LINES {
+            let row = self.render_scanline();
+            self.framebuffer[self.ly as usize * 160..][..160].copy_from_slice(&row);
             let mode = match self.dots {
                 0..80 => Mode::Oam,
                 80..252 => Mode::Drawing,
@@ -103,6 +109,40 @@ impl Ppu {
         };
     }
 
+    fn render_scanline(&mut self) -> [u8; 160] {
+        // If display is disabled
+        if self.lcdc & 1 == 0 {
+            return [0; _];
+        }
+        let tile_base = if self.lcdc & 0x08 != 0 {
+            0x9C00
+        } else {
+            0x9800
+        } - 0x8000;
+        // compute tilemap row
+        let tile_row = self.ly.wrapping_add(self.scy) / 8;
+        let tile_y = (self.ly.wrapping_add(self.scy) & 7) as usize;
+        // compute tilemap column
+        (0_u8..160)
+            .map(|x| {
+                let tile_col = x.wrapping_add(self.scx) / 8;
+                let tile_idx = self.vram[tile_base + tile_row as usize * 32 + tile_col as usize];
+                let tile_addr = if self.lcdc & 0x10 != 0 {
+                    tile_idx as usize * 16
+                } else {
+                    (0x1000_i32 + tile_idx as i8 as i32 * 16) as usize
+                };
+                let byte0 = self.vram[tile_addr + tile_y * 2];
+                let byte1 = self.vram[tile_addr + tile_y * 2 + 1];
+                let bit = 7 - (x.wrapping_add(self.scx) & 7);
+                let color_id = ((byte1 >> bit) & 1) << 1 | ((byte0 >> bit) & 1);
+                (self.bgp >> (color_id * 2)) & 0x03
+            })
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap()
+    }
+
     pub fn new() -> Self {
         let mut ppu = Ppu {
             dots: 0,
@@ -115,6 +155,10 @@ impl Ppu {
             scy: 0,
             scx: 0,
             stat_line: false,
+            wy: 0,
+            wx: 0,
+            bgp: 0,
+            framebuffer: [0; _],
         };
         ppu.set_mode(Mode::Oam);
         ppu
