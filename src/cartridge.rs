@@ -8,6 +8,7 @@ impl Cartridge {
         Ok(Cartridge { data })
     }
 
+    #[allow(dead_code)]
     pub fn title(&self) -> String {
         // 0x134–0x143 is the game title in ASCII
         let bytes = &self.data[0x134..0x144];
