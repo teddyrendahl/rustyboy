@@ -1,4 +1,4 @@
-use crate::{cartridge::Cartridge, ppu::Ppu, serial::Serial, timer::Timer};
+use crate::{cartridge::Cartridge, joypad::Joypad, ppu::Ppu, serial::Serial, timer::Timer};
 
 // Memory map constants
 const ROM_BANK0_START: u16 = 0x0000;
@@ -18,6 +18,7 @@ const OAM_END: u16 = 0xFE9F;
 const FORBIDDEN_START: u16 = 0xFEA0;
 const FORBIDDEN_END: u16 = 0xFEFF;
 pub const IO_START: u16 = 0xFF00;
+const JOYP_ADDR: u16 = 0xFF00;
 const IO_END: u16 = 0xFF7F;
 const HRAM_START: u16 = 0xFF80;
 const HRAM_END: u16 = 0xFFFE;
@@ -50,6 +51,7 @@ pub struct Bus {
     timer: Timer,
     pub serial: Serial,
     pub ppu: Ppu,
+    pub joypad: Joypad,
 }
 
 #[allow(dead_code)]
@@ -63,6 +65,7 @@ pub enum Interrupt {
 
 impl Bus {
     pub fn read(&self, addr: u16) -> u8 {
+        #[allow(clippy::match_overlapping_arm)]
         match addr {
             ROM_BANK0_START..=ROM_BANK0_END => self.cart.data[addr as usize],
             ROM_BANKN_START..=ROM_BANKN_END => self.cart.data[addr as usize],
@@ -90,6 +93,7 @@ impl Bus {
             OBP1_ADDR => self.ppu.obp1,
             LYC_ADDR => self.ppu.lyc,
             STAT_ADDR => self.ppu.read_stat(),
+            JOYP_ADDR => self.joypad.read(),
             IO_START..=IO_END => 0xFF, // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize],
             IE_ADDR => self.ie,
@@ -97,6 +101,7 @@ impl Bus {
     }
 
     pub fn write(&mut self, addr: u16, val: u8) {
+        #[allow(clippy::match_overlapping_arm)]
         match addr {
             ROM_BANK0_START..=ROM_BANK0_END => {} // ROM is read-only
             ROM_BANKN_START..=ROM_BANKN_END => {} // MBC banking goes here later
@@ -136,6 +141,7 @@ impl Bus {
             BGP_ADDR => self.ppu.bgp = val,
             OBP0_ADDR => self.ppu.obp0 = val,
             OBP1_ADDR => self.ppu.obp1 = val,
+            JOYP_ADDR => self.joypad.write(val),
             IO_START..=IO_END => {} // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize] = val,
             IE_ADDR => self.ie = val,
@@ -162,6 +168,7 @@ impl Bus {
             timer: Timer::new(),
             serial: Serial::new(),
             ppu: Ppu::new(),
+            joypad: Joypad::new(),
         }
     }
 }

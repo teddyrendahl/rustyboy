@@ -2,6 +2,7 @@ use crate::{
     bus::{Bus, Interrupt},
     cartridge::Cartridge,
     cpu::Cpu,
+    joypad::Button,
 };
 
 pub struct GameBoy {
@@ -34,6 +35,12 @@ impl GameBoy {
                 self.bus.request_interrupt(Interrupt::VBlank);
                 return;
             }
+        }
+    }
+
+    pub fn press(&mut self, buttons: &[Button]) {
+        if self.bus.joypad.press(buttons) {
+            self.bus.request_interrupt(Interrupt::Joypad)
         }
     }
 
