@@ -36,6 +36,8 @@ const SCX_ADDR: u16 = 0xFF43;
 const LY_ADDR: u16 = 0xFF44;
 const LYC_ADDR: u16 = 0xFF45;
 const BGP_ADDR: u16 = 0xFF47;
+const OBP0_ADDR: u16 = 0xFF48;
+const OBP1_ADDR: u16 = 0xFF49;
 const WY_ADDR: u16 = 0xFF4A;
 const WX_ADDR: u16 = 0xFF4B;
 
@@ -84,6 +86,8 @@ impl Bus {
             WY_ADDR => self.ppu.wy,
             WX_ADDR => self.ppu.wx,
             BGP_ADDR => self.ppu.bgp,
+            OBP0_ADDR => self.ppu.obp0,
+            OBP1_ADDR => self.ppu.obp1,
             LYC_ADDR => self.ppu.lyc,
             STAT_ADDR => self.ppu.read_stat(),
             IO_START..=IO_END => 0xFF, // stubbed until peripherals
@@ -130,6 +134,8 @@ impl Bus {
             WY_ADDR => self.ppu.wy = val,
             WX_ADDR => self.ppu.wx = val,
             BGP_ADDR => self.ppu.bgp = val,
+            OBP0_ADDR => self.ppu.obp0 = val,
+            OBP1_ADDR => self.ppu.obp1 = val,
             IO_START..=IO_END => {} // stubbed until peripherals
             HRAM_START..=HRAM_END => self.hram[(addr - HRAM_START) as usize] = val,
             IE_ADDR => self.ie = val,
