@@ -1,5 +1,3 @@
-use std::sync::mpsc::SyncSender;
-
 use crate::{
     bus::{Bus, Interrupt},
     cartridge::Cartridge,
@@ -9,7 +7,6 @@ use crate::{
 pub struct GameBoy {
     cpu: Cpu,
     bus: Bus,
-    frame_tx: Option<SyncSender<[u8; 160 * 144]>>,
 }
 
 impl GameBoy {
@@ -17,33 +14,30 @@ impl GameBoy {
         Self {
             cpu: Cpu::new(),
             bus: Bus::new(cartridge),
-            frame_tx: None,
         }
     }
 
-    pub fn with_frame_tx(mut self, tx: SyncSender<[u8; 160 * 144]>) -> Self {
-        self.frame_tx = Some(tx);
-        self
-    }
-
-    pub fn run(&mut self) {
+    /// Advance emulator until the next VBlank.
+    pub fn advance(&mut self) {
         loop {
             let cycles = self.cpu.tick(&mut self.bus);
             let (vblank, lcd) = self.bus.ppu.tick(4 * (cycles as u32));
-            if vblank {
-                self.bus.request_interrupt(Interrupt::VBlank);
-                if let Some(ref tx) = self.frame_tx
-                    && tx.send(self.bus.ppu.framebuffer).is_err() {
-                        break;
-                    }
-            }
             if lcd {
                 self.bus.request_interrupt(Interrupt::LcdStat);
             }
             self.bus.step_timer(cycles);
+            // TODO: This should be available as a public method stream as well
             for byte in self.bus.serial.drain() {
                 print!("{}", byte as char);
             }
+            if vblank {
+                self.bus.request_interrupt(Interrupt::VBlank);
+                return;
+            }
         }
+    }
+
+    pub fn get_frame(&self) -> &[u8; 160 * 144] {
+        &self.bus.ppu.framebuffer
     }
 }
